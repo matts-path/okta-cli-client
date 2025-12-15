@@ -12,12 +12,13 @@ The Okta CLI can be used to easily interact with the Okta management API and:
 > Note: In the next few weeks, we'll be working on improving our docs. In the meantime, you can check out the [template file](https://github.com/okta/okta-cli-client/blob/main/template.yaml) for API coverage.
 
 ## Table of Contents
-- [Release status](#release-status)
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Usage guide](#usage-guide)
-- [Notes](#Notes)
-- [Need help?](#need-help)
+
+* [Release status](#release-status)
+* [Installation](#installation)
+* [Configuration](#configuration)
+* [Usage guide](#usage-guide)
+* [Notes](#Notes)
+* [Need help?](#need-help)
 
 ## Release status
 
@@ -29,10 +30,20 @@ This library uses semantic versioning and follows Okta's [library version policy
 
 ## Installation
 
-Build the source code locally by executing the following command:
+Build and install the source code locally by executing the following command:
 
 ```sh
 make install
+```
+
+### Build Commands
+
+```sh
+# Build for current platform
+make build
+
+# Build for multiple platforms
+make build-all
 ```
 
 ## Configuration
@@ -102,6 +113,23 @@ variable name with the `_` (underscore) character:
 
 ## Usage guide
 
+### Check Versions
+
+The CLI includes built-in version management to help track changes and releases.
+
+```sh
+# Show detailed version information
+./okta-cli-client version
+```
+
+Output includes:
+
+* CLI Version: Your custom CLI version
+* Build Date/Time: When the binary was built
+* SDK Version: The Okta SDK version
+* Go Version: The Go runtime version
+* OS/Arch: Operating system and architecture
+
 ### Register a new Org
 
 To register interactively, use `okta-cli-client register` with no arguments
@@ -135,6 +163,7 @@ okta-cli-client group create --data '{ "profile": { "description": "test", "name
 ```shell
 okta-cli-client  group replace --groupId <GROUP_ID> --data '{ "profile": { "description": "test", "name": "Test2" }, "type": "OKTA_GROUP"}'
 ```
+
 #### Delete a group
 
 ```shell
@@ -202,6 +231,7 @@ okta-cli-client user delete --userId <USER_ID>
 okta-cli-client group assignUserTo --userId <USER_ID> --groupId <GROUP_ID>
 
 ```
+
 #### List users assigned to a group
 
 ```sh
@@ -209,12 +239,22 @@ okta-cli-client group listUsers --groupId <GROUP_ID>
 ```
 
 ## Notes
+
+### Output
+
 In the Okta CLI current form, we only support `stdout` as output.
 
+### CLI Version Management
+
+Executable version is set by the closest git tag matching `vX.X.X`.
+
+* If the current commit is directly tagged the semver Release Version is set to that.
+* If the current commit has no version tag, this is considered a release candidate. The next parent version tag is concatenated with semver pre-release label `vX.X.X-rc<datetime>`.
+
 ## Need help?
- 
+
 If you run into problems using the Okta CLI, you can
- 
+
 * Ask questions on the [Okta Developer Forums][devforum]
 * Post [issues][github-issues] here on GitHub (for code errors)
 
