@@ -10,10 +10,25 @@ dep: # Download required dependencies
 # 	go build -o $(GOBIN)/okta-cli cmd/okta-cli/main.go
 
 build:
-	go build -o $(GOBIN)/okta-cli-client okta-cli-client
+	./build.sh
+
+# Build for multiple platforms with git version
+build-all:
+	@VERSION=$$(./build.sh --version-only 2>/dev/null || echo "dev"); \
+	BUILD_DATE=$$(date +"%Y-%m-%d"); \
+	BUILD_TIME=$$(date +"%H:%M:%S"); \
+	echo "Building for multiple platforms with version: $$VERSION"; \
+	GOOS=linux GOARCH=amd64 go build -ldflags "-X main.version=$$VERSION -X main.buildDate=$$BUILD_DATE -X main.buildTime=$$BUILD_TIME" -o okta-cli-client-linux-amd64 .; \
+	GOOS=darwin GOARCH=amd64 go build -ldflags "-X main.version=$$VERSION -X main.buildDate=$$BUILD_DATE -X main.buildTime=$$BUILD_TIME" -o okta-cli-client-darwin-amd64 .; \
+	GOOS=darwin GOARCH=arm64 go build -ldflags "-X main.version=$$VERSION -X main.buildDate=$$BUILD_DATE -X main.buildTime=$$BUILD_TIME" -o okta-cli-client-darwin-arm64 .; \
+	GOOS=windows GOARCH=amd64 go build -ldflags "-X main.version=$$VERSION -X main.buildDate=$$BUILD_DATE -X main.buildTime=$$BUILD_TIME" -o okta-cli-client-windows-amd64.exe .
 
 install:
-	go install .
+	@VERSION=$$(./build.sh --version-only 2>/dev/null || echo "dev"); \
+	BUILD_DATE=$$(date +"%Y-%m-%d"); \
+	BUILD_TIME=$$(date +"%H:%M:%S"); \
+	echo "Installing with version: $$VERSION"; \
+	go install -ldflags "-X main.version=$$VERSION -X main.buildDate=$$BUILD_DATE -X main.buildTime=$$BUILD_TIME" .
 
 generate-cmd:
 	go run ./cmdTools

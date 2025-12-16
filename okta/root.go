@@ -29,6 +29,20 @@ func Execute() {
 
 var apiClient *sdk.APIClient
 
+// CLI version information
+var (
+	cliVersion string
+	buildDate  string
+	buildTime  string
+)
+
+// SetVersionInfo sets the CLI version information
+func SetVersionInfo(version, date, time string) {
+	cliVersion = version
+	buildDate = date
+	buildTime = time
+}
+
 func init() {
 	configuration, err := sdk.NewConfiguration(sdk.WithCache(false))
 	if err != nil {
