@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/okta/okta-cli-client/utils"
 	"github.com/spf13/cobra"
@@ -16,6 +17,200 @@ var UserCmd = &cobra.Command{
 
 func init() {
 	rootCmd.AddCommand(UserCmd)
+}
+
+// filterProperties filters properties from a slice of user objects
+// Supports both --include and --exclude flags, with --exclude taking precedence
+// Supports both top-level (e.g., "credentials") and nested properties (e.g., "profile.login")
+func filterProperties(users []interface{}, includeList, excludeList string) []interface{} {
+	if includeList == "" && excludeList == "" {
+		return users
+	}
+
+	var includeFields []string
+	if includeList != "" {
+		includeFields = strings.Split(includeList, ",")
+		for i := range includeFields {
+			includeFields[i] = strings.TrimSpace(includeFields[i])
+		}
+	}
+
+	var excludeFields []string
+	if excludeList != "" {
+		excludeFields = strings.Split(excludeList, ",")
+		for i := range excludeFields {
+			excludeFields[i] = strings.TrimSpace(excludeFields[i])
+		}
+	}
+
+	result := make([]interface{}, len(users))
+	for i, user := range users {
+		userMap, ok := user.(map[string]interface{})
+		if !ok {
+			result[i] = user
+			continue
+		}
+
+		var filteredUser map[string]interface{}
+
+		// If include list is specified, start with only those properties
+		if len(includeFields) > 0 {
+			filteredUser = includeProperties(userMap, includeFields)
+		} else {
+			// Otherwise, start with all properties
+			filteredUser = deepCopyMap(userMap)
+		}
+
+		// Apply exclusions (takes precedence)
+		for _, excludeField := range excludeFields {
+			removeNestedProperty(filteredUser, excludeField)
+		}
+
+		result[i] = filteredUser
+	}
+
+	return result
+}
+
+// includeProperties creates a new map with only the specified properties
+func includeProperties(source map[string]interface{}, includeFields []string) map[string]interface{} {
+	result := make(map[string]interface{})
+
+	for _, field := range includeFields {
+		parts := strings.Split(field, ".")
+		if len(parts) == 0 {
+			continue
+		}
+
+		// For top-level properties or when we want the whole nested object
+		if len(parts) == 1 {
+			if value, exists := source[parts[0]]; exists {
+				// Deep copy the value
+				switch v := value.(type) {
+				case map[string]interface{}:
+					result[parts[0]] = deepCopyMap(v)
+				case []interface{}:
+					result[parts[0]] = deepCopySlice(v)
+				default:
+					result[parts[0]] = v
+				}
+			}
+		} else {
+			// For nested properties, we need to ensure parent exists and copy the nested value
+			copyNestedProperty(source, result, parts)
+		}
+	}
+
+	return result
+}
+
+// copyNestedProperty copies a nested property from source to destination
+func copyNestedProperty(source, dest map[string]interface{}, path []string) {
+	if len(path) == 0 {
+		return
+	}
+
+	// Navigate to the nested property in source
+	current := source
+	for i := 0; i < len(path)-1; i++ {
+		next, ok := current[path[i]]
+		if !ok {
+			return // Path doesn't exist in source
+		}
+		nextMap, ok := next.(map[string]interface{})
+		if !ok {
+			return // Can't traverse further
+		}
+		current = nextMap
+	}
+
+	// Check if the final property exists
+	finalValue, exists := current[path[len(path)-1]]
+	if !exists {
+		return
+	}
+
+	// Now build the nested structure in destination
+	destCurrent := dest
+	for i := 0; i < len(path)-1; i++ {
+		if _, exists := destCurrent[path[i]]; !exists {
+			destCurrent[path[i]] = make(map[string]interface{})
+		}
+		destNext, ok := destCurrent[path[i]].(map[string]interface{})
+		if !ok {
+			// Can't create nested structure
+			return
+		}
+		destCurrent = destNext
+	}
+
+	// Copy the final value
+	switch v := finalValue.(type) {
+	case map[string]interface{}:
+		destCurrent[path[len(path)-1]] = deepCopyMap(v)
+	case []interface{}:
+		destCurrent[path[len(path)-1]] = deepCopySlice(v)
+	default:
+		destCurrent[path[len(path)-1]] = v
+	}
+}
+
+// deepCopyMap creates a deep copy of a map
+func deepCopyMap(original map[string]interface{}) map[string]interface{} {
+	copy := make(map[string]interface{})
+	for key, value := range original {
+		switch v := value.(type) {
+		case map[string]interface{}:
+			copy[key] = deepCopyMap(v)
+		case []interface{}:
+			copy[key] = deepCopySlice(v)
+		default:
+			copy[key] = v
+		}
+	}
+	return copy
+}
+
+// deepCopySlice creates a deep copy of a slice
+func deepCopySlice(original []interface{}) []interface{} {
+	copy := make([]interface{}, len(original))
+	for i, value := range original {
+		switch v := value.(type) {
+		case map[string]interface{}:
+			copy[i] = deepCopyMap(v)
+		case []interface{}:
+			copy[i] = deepCopySlice(v)
+		default:
+			copy[i] = v
+		}
+	}
+	return copy
+}
+
+// removeNestedProperty removes a property from a map using dot notation
+// Example: "profile.login" removes the "login" key from the "profile" object
+func removeNestedProperty(obj map[string]interface{}, path string) {
+	parts := strings.Split(path, ".")
+	if len(parts) == 0 {
+		return
+	}
+
+	// Navigate to the parent of the property to remove
+	current := obj
+	for i := 0; i < len(parts)-1; i++ {
+		next, ok := current[parts[i]]
+		if !ok {
+			return // Path doesn't exist
+		}
+		nextMap, ok := next.(map[string]interface{})
+		if !ok {
+			return // Can't traverse further
+		}
+		current = nextMap
+	}
+
+	// Remove the final property
+	delete(current, parts[len(parts)-1])
 }
 
 var CreateUserdata string
@@ -70,6 +265,8 @@ var (
 	ListUserssortBy    string
 	ListUserssortOrder string
 	ListUsersgetAll    bool
+	ListUsersexclude   string
+	ListUsersinclude   string
 )
 
 func NewListUsersCmd() *cobra.Command {
@@ -138,6 +335,11 @@ func NewListUsersCmd() *cobra.Command {
 					allUsers = append(allUsers, pageUsers...)
 				}
 
+				// Apply inclusions and exclusions if specified
+				if ListUsersinclude != "" || ListUsersexclude != "" {
+					allUsers = filterProperties(allUsers, ListUsersinclude, ListUsersexclude)
+				}
+
 				// Output all users as a single JSON array
 				allUsersJSON, err := json.MarshalIndent(allUsers, "", "  ")
 				if err != nil {
@@ -150,6 +352,21 @@ func NewListUsersCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
+
+				// Apply inclusions and exclusions if specified
+				if ListUsersinclude != "" || ListUsersexclude != "" {
+					var users []interface{}
+					err = json.Unmarshal(d, &users)
+					if err != nil {
+						return fmt.Errorf("error unmarshaling users: %v", err)
+					}
+					users = filterProperties(users, ListUsersinclude, ListUsersexclude)
+					d, err = json.MarshalIndent(users, "", "  ")
+					if err != nil {
+						return fmt.Errorf("error marshaling users: %v", err)
+					}
+				}
+
 				utils.PrettyPrintByte(d)
 			}
 
@@ -164,6 +381,8 @@ func NewListUsersCmd() *cobra.Command {
 	cmd.Flags().StringVarP(&ListUserssortBy, "sort-by", "", "", "Sort by property")
 	cmd.Flags().StringVarP(&ListUserssortOrder, "sort-order", "", "", "Sort order (asc/desc)")
 	cmd.Flags().BoolVarP(&ListUsersgetAll, "all", "", false, "Fetch all users across all pages (use with caution for large datasets)")
+	cmd.Flags().StringVarP(&ListUsersinclude, "include", "", "", "Comma-separated list of properties to include in output. Supports nested properties with dot notation (e.g., 'id,profile,status')")
+	cmd.Flags().StringVarP(&ListUsersexclude, "exclude", "", "", "Comma-separated list of properties to exclude from output. Takes precedence over --include. Supports nested properties with dot notation (e.g., 'credentials,profile.login,_links.self')")
 
 	return cmd
 }
